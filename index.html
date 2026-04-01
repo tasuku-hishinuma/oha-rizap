@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OHAライザップ〜ビジネス読解力 デイリートレーニング〜</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, 'Yu Gothic', sans-serif; }
+    .fade-in  { animation: fadeIn  0.35s ease-out both; }
+    .scale-in { animation: scaleIn 0.5s  cubic-bezier(0.175,0.885,0.32,1.275) both; }
+    @keyframes fadeIn  { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes scaleIn { from { transform:scale(0.6); opacity:0; } to { transform:scale(1); opacity:1; } }
+    .pulse-correct { animation: pulseCorrect 0.4s ease-out; }
+    @keyframes pulseCorrect { 0%,100% { transform:scale(1); } 50% { transform:scale(1.04); } }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-slate-50 to-indigo-50 min-h-screen">
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+// ─────────────────────────────────────────────
+// GAME DATA – 5 scenarios × 3 steps
+// ─────────────────────────────────────────────
+const GAME_DATA = [
+  {
+    id: 0,
+    title: 'プロジェクト推進の指示',
+    scenario: '上司（田中さん）から届いた社内メール',
+    step1: {
+      context: '上司の田中さんからメールが届きました。あなたは営業担当のBさんです。',
+      email: '「先日お送りした提案書についてですが、先方からの承認が取れました。進めておいてください。」',
+      question: '「進めておいてください」は、誰が・何をすることを指示していますか？',
+      options: [
+        { id: 'a', text: '田中さんが先方との交渉を進める' },
+        { id: 'b', text: 'Bさん（あなた）が提案書に基づくプロジェクトを進める' },
+        { id: 'c', text: '田中さんが提案書の修正を進める' },
+        { id: 'd', text: 'Bさん（あなた）が次の提案書の作成を始める' },
+      ],
+      correct: 'b',
+      explanation: '「〜ておいてください」は受信者への依頼・指示の形。先方承認＝GOサインなので、指示を受けたBさんが、既に提案した内容のプロジェクトを実行に移すのが正しい読み取り方。送信者（田中さん）が自ら動く文脈ではない。',
+    },
+    step2: {
+      context: '田中課長からの続報メールの一節です。',
+      segments: [
+        { text: '田中課長が', clickable: false },
+        { text: '昨日の全体会議で', clickable: false },
+        { text: 'Q3予算削減方針', clickable: true, id: 0 },
+        { text: 'を発表しました。', clickable: false },
+        { text: 'これを受けて、各部署でコスト見直しを行う必要があります。', clickable: false },
+      ],
+      targetWord: 'これ',
+      question: '「これ」が指している内容はどの語句ですか？',
+      correctId: 0,
+      explanation: '「これを受けて」の「これ」は直前の主要事実を参照する。「田中課長がQ3予算削減方針を発表した」がその事実であり、核心は「Q3予算削減方針」という新情報。指示語は原則として直前の重要名詞句を指す。',
+    },
+    step3: {
+      context: '月次売上報告書の一節です。「客観的な事実」の文をすべて選んでください。',
+      sentences: [
+        { id: 0, text: '先月の売上は前月比15%増加した。', isFact: true },
+        { id: 1, text: 'この増加はキャンペーンの成功によるものだ。', isFact: false },
+        { id: 2, text: '新規顧客が23件獲得できた。', isFact: true },
+        { id: 3, text: 'チームは今後もこの調子を維持できるだろう。', isFact: false },
+      ],
+      explanation: '事実とは数値や記録など検証・測定が可能な情報。「〜によるものだ」は原因の推測（解釈）、「〜できるだろう」は将来への予測（解釈）。数字が書いてあっても因果推測は事実ではない点に注意。',
+    },
+  },
+  {
+    id: 1,
+    title: '会議準備の依頼メール',
+    scenario: '取引先（Aさん）から届いたメール',
+    step1: {
+      context: '取引先のAさんからメールが届きました。あなたは自社担当のBさんです。',
+      email: '「先日ご提案いただいた日程で問題ありません。当日ご使用になる資料のご準備をお願いします。」',
+      question: '「資料のご準備をお願いします」は、誰が・何を準備するよう依頼していますか？',
+      options: [
+        { id: 'a', text: 'Aさんが会議室と機材を準備する' },
+        { id: 'b', text: 'Bさん（あなた）が会議当日に使うプレゼン資料を準備する' },
+        { id: 'c', text: 'AさんがBさんに送る参考資料を準備する' },
+        { id: 'd', text: 'Bさん（あなた）が会議室の予約手続きをする' },
+      ],
+      correct: 'b',
+      explanation: '「お願いします」は受信者（Bさん）への依頼。「当日ご使用になる」の主語は「あなた方（Bさん側）」を指し、会議でBさんが使うプレゼン資料等の準備を求めている。Aさん自身が何かを準備するという文脈ではない。',
+    },
+    step2: {
+      context: '社内の打ち合わせ議事録の一節です。',
+      segments: [
+        { text: '山田さんが', clickable: false },
+        { text: 'コスト削減のための', clickable: false },
+        { text: '新しいアイデア', clickable: true, id: 0 },
+        { text: 'を提案しました。', clickable: false },
+        { text: 'それは会議で', clickable: false },
+        { text: '大きな反響', clickable: true, id: 1 },
+        { text: 'を呼びました。', clickable: false },
+      ],
+      targetWord: 'それ',
+      question: '「それ」が指している内容はどの語句ですか？',
+      correctId: 0,
+      explanation: '「それは〜呼びました」の「それ」は主語の機能を持ち、直前で述べられた「山田さんのコスト削減アイデア」を指す。「大きな反響」は「それ」が引き起こした結果であり、参照先ではない。',
+    },
+    step3: {
+      context: '採用活動報告書の一節です。「客観的な事実」の文をすべて選んでください。',
+      sentences: [
+        { id: 0, text: '今期は新卒採用枠を昨年比20名増の50名に設定した。', isFact: true },
+        { id: 1, text: '応募者増加は会社の知名度向上の成果といえる。', isFact: false },
+        { id: 2, text: '一次面接通過率は昨年の45%から38%に低下した。', isFact: true },
+        { id: 3, text: 'このままでは優秀な人材の確保が難しくなるだろう。', isFact: false },
+      ],
+      explanation: '採用枠の数値・面接通過率は記録に基づく事実。「成果といえる」は評価・解釈（原因を特定する根拠がない）、「難しくなるだろう」は将来予測。どちらも書き手の主観的判断であり事実ではない。',
+    },
+  },
+  {
+    id: 2,
+    title: 'クレーム対応の依頼',
+    scenario: '先輩（Cさん）からのチャットメッセージ',
+    step1: {
+      context: '先輩のCさんからメッセージが届きました。',
+      email: '「例の件なんだけど、まだ先方に確認が取れていないみたい。今週中に対応をお願いしますね。」',
+      question: '「今週中に対応をお願いします」は、誰が・何に対応するよう依頼していますか？',
+      options: [
+        { id: 'a', text: 'Cさんが先方へ自ら確認の連絡を入れる' },
+        { id: 'b', text: 'あなたが先方への確認・連絡を行う' },
+        { id: 'c', text: 'あなたがCさんへ状況を報告する' },
+        { id: 'd', text: 'Cさんが社内の関係者に共有する' },
+      ],
+      correct: 'b',
+      explanation: '「お願いしますね」は受信者（あなた）への依頼。「まだ先方に確認が取れていない」という未完の状態を踏まえると、「対応」＝「先方への確認・連絡」を指す。「例の件」という省略表現にも注意——前後の文脈でその内容を特定する必要がある。',
+    },
+    step2: {
+      context: '社内通達メールの一節です。',
+      segments: [
+        { text: '来月から', clickable: false },
+        { text: '新しい勤怠管理システム', clickable: true, id: 0 },
+        { text: 'が導入される予定です。', clickable: false },
+        { text: 'それによって、', clickable: false },
+        { text: '月次の工数集計', clickable: true, id: 1 },
+        { text: 'が自動化されます。', clickable: false },
+      ],
+      targetWord: 'それ',
+      question: '「それによって」の「それ」が指している内容はどの語句ですか？',
+      correctId: 0,
+      explanation: '「それによって」は「〜を原因・手段として」という因果関係を表す。「新しい勤怠管理システムの導入」が原因であり、「それ」はこのシステム（の導入）を指す。「月次の工数集計」は結果として自動化される側なので参照先ではない。',
+    },
+    step3: {
+      context: '顧客対応報告書の一節です。「客観的な事実」の文をすべて選んでください。',
+      sentences: [
+        { id: 0, text: '今月、A社から3件のクレームが寄せられた。', isFact: true },
+        { id: 1, text: 'クレームの原因は担当者の説明不足にあると考えられる。', isFact: false },
+        { id: 2, text: 'クレーム対応の平均処理時間は2.3日だった。', isFact: true },
+        { id: 3, text: '今後も同様のクレームが続く可能性が高い。', isFact: false },
+      ],
+      explanation: 'クレーム件数・処理日数は測定・記録された事実。「〜と考えられる」は原因の推測、「可能性が高い」は将来予測。どちらも事実ではなく書き手の解釈・意見。「と考えられる」という婉曲表現でも解釈である点を見落とさないようにしよう。',
+    },
+  },
+  {
+    id: 3,
+    title: '経営会議の内容共有',
+    scenario: '部門長（Dさん）から全メンバーへのメール',
+    step1: {
+      context: '部門長のDさんから全メンバーに届いたメールです。',
+      email: '「昨日の経営会議の内容について、関係各所への共有をお願いします。特に佐藤さんには必ず入れてください。」',
+      question: '「関係各所への共有をお願いします」は、誰が・何をするよう求めていますか？',
+      options: [
+        { id: 'a', text: 'Dさんが経営陣に昨日の内容を改めて説明する' },
+        { id: 'b', text: '受信者（あなた含むメンバー）が関係各所に会議内容を共有する' },
+        { id: 'c', text: '佐藤さんが受信者たちに会議内容を伝える' },
+        { id: 'd', text: '受信者（あなた）がDさんに関係者リストを提出する' },
+      ],
+      correct: 'b',
+      explanation: '「お願いします」はメール受信者への依頼。Dさんは指示する側であり自ら共有する側ではない。受信者全員が「関係各所」へ会議内容を展開する責任を負う。「佐藤さんには必ず」は受信者への追加注意事項。',
+    },
+    step2: {
+      context: '業界ニュースをまとめた社内報の一節です。',
+      segments: [
+        { text: '競合A社が', clickable: false },
+        { text: '主要サービスの価格を30%値下げ', clickable: true, id: 0 },
+        { text: 'しました。', clickable: false },
+        { text: 'これにより、', clickable: false },
+        { text: '市場での価格競争', clickable: true, id: 1 },
+        { text: 'が激化する見込みです。', clickable: false },
+      ],
+      targetWord: 'これ',
+      question: '「これにより」の「これ」が指している内容はどの語句ですか？',
+      correctId: 0,
+      explanation: '「これにより」は「〜が原因で」という因果表現。「競合A社が主要サービスの価格を30%値下げした」という直前の行動が原因であり、「これ」はその値下げ行為を指す。「市場での価格競争」は結果として生じるものなので参照先ではない。',
+    },
+    step3: {
+      context: '競合分析レポートの一節です。「客観的な事実」の文をすべて選んでください。',
+      sentences: [
+        { id: 0, text: 'B社は今期、マーケティング費用を前年比40%増加させた。', isFact: true },
+        { id: 1, text: 'B社は当社のシェアを意図的に狙いにきていると判断できる。', isFact: false },
+        { id: 2, text: 'B社のSNSフォロワー数は過去6ヶ月で2倍になった。', isFact: true },
+        { id: 3, text: 'B社の積極投資はこのまま続くに違いない。', isFact: false },
+      ],
+      explanation: 'マーケティング費用の増加率・フォロワー数の変化は数値として確認できる事実。「〜と判断できる」は主観的評価（意図の推測）、「〜に違いない」は断定的推測であり、どちらも書き手の解釈。',
+    },
+  },
+  {
+    id: 4,
+    title: 'フィードバック反映の依頼',
+    scenario: 'プロジェクトリーダー（Eさん）からのメール',
+    step1: {
+      context: 'プロジェクトリーダーのEさんからメールが届きました。',
+      email: '「先方からいただいたフィードバックを反映させた修正版を、金曜日までに提出してください。内容確認後、来週月曜に先方へ送付します。」',
+      question: '「修正版を提出してください」は、誰が・何を・誰に提出するよう依頼していますか？',
+      options: [
+        { id: 'a', text: 'Eさんが先方へ修正版を直接提出する' },
+        { id: 'b', text: 'あなたがEさんに（社内で）修正版を提出する' },
+        { id: 'c', text: 'あなたが先方へ直接修正版を提出する' },
+        { id: 'd', text: 'Eさんがあなたに修正前の原本を送付する' },
+      ],
+      correct: 'b',
+      explanation: '「提出してください」は受信者への指示。「内容確認後、来週月曜に先方へ送付します」とEさん自身が先方への送付を担うことが明示されているため、あなたはEさんへ社内提出する（確認プロセスあり）と解釈するのが正しい。',
+    },
+    step2: {
+      context: '部長から営業チーム全体へのメールの一節です。',
+      segments: [
+        { text: '部長が', clickable: false },
+        { text: '来期の新営業方針', clickable: true, id: 0 },
+        { text: 'を決定しました。', clickable: false },
+        { text: 'それを踏まえて、', clickable: false },
+        { text: '各チームが', clickable: false },
+        { text: '戦略の見直し', clickable: true, id: 1 },
+        { text: 'を行います。', clickable: false },
+      ],
+      targetWord: 'それ',
+      question: '「それを踏まえて」の「それ」が指している内容はどの語句ですか？',
+      correctId: 0,
+      explanation: '「〜を踏まえて」は「〜を前提・根拠として」という意味。「部長が決定した来期の新営業方針」が前提となっており、「それ」はこの方針を指す。「戦略の見直し」は踏まえた結果として行われる行動であり、参照先ではない。',
+    },
+    step3: {
+      context: 'プロジェクト進捗報告の一節です。「客観的な事実」の文をすべて選んでください。',
+      sentences: [
+        { id: 0, text: 'プロジェクトは当初スケジュールより2週間遅延している。', isFact: true },
+        { id: 1, text: '遅延の主因はチームのコミュニケーション不足だ。', isFact: false },
+        { id: 2, text: '現在の完了タスク数は全体の65%に達している。', isFact: true },
+        { id: 3, text: 'このペースでは最終納期に間に合わない可能性が高い。', isFact: false },
+      ],
+      explanation: '遅延週数・完了タスク割合は計測・記録に基づく事実。「〜不足だ」は原因の主観的断定（他の要因も考えられる）、「可能性が高い」は将来への推測。どちらも事実の装いを持つが、書き手の解釈・意見。',
+    },
+  },
+];
+
+// ─────────────────────────────────────────────
+// UTILITIES
+// ─────────────────────────────────────────────
+function getTodayKey() {
+  return new Date().toISOString().split('T')[0];
+}
+
+function getTodayIndex() {
+  const epoch = new Date('2024-01-01').getTime();
+  return Math.floor((Date.now() - epoch) / 86400000) % GAME_DATA.length;
+}
+
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem('cm_history') || '[]'); }
+  catch { return []; }
+}
+
+function saveHistory(score, stepResults) {
+  const today = getTodayKey();
+  const history = loadHistory().filter(h => h.date !== today);
+  history.unshift({ date: today, score, steps: stepResults });
+  localStorage.setItem('cm_history', JSON.stringify(history.slice(0, 30)));
+}
+
+function calcStreak(history) {
+  if (!history.length) return 0;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  let streak = 0;
+  for (let i = 0; i < history.length; i++) {
+    const d = new Date(history[i].date);
+    d.setHours(0, 0, 0, 0);
+    const diffDays = Math.round((today - d) / 86400000);
+    if (diffDays === i) streak++;
+    else break;
+  }
+  return streak;
+}
+
+function calcSpeedBonus(elapsed, max = 10) {
+  if (elapsed <= 5)  return max;
+  if (elapsed >= 15) return 0;
+  return Math.round(max * (15 - elapsed) / 10);
+}
+
+// ─────────────────────────────────────────────
+// SUB-COMPONENTS
+// ─────────────────────────────────────────────
+function StepProgress({ current }) {
+  const labels = ['欠落の復元', '指示語の特定', '事実 vs 解釈'];
+  return (
+    <div className="flex items-center gap-1 mb-5">
+      {[1, 2, 3].map(n => (
+        <React.Fragment key={n}>
+          <div className="flex flex-col items-center gap-1">
+            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all duration-300 ${
+              n < current  ? 'bg-indigo-500 text-white shadow-sm' :
+              n === current ? 'bg-indigo-600 text-white ring-4 ring-indigo-100 shadow-md' :
+              'bg-slate-200 text-slate-400'
+            }`}>
+              {n < current ? '✓' : n}
+            </div>
+            <span className={`text-xs hidden sm:block ${n === current ? 'text-indigo-600 font-semibold' : 'text-slate-400'}`}>
+              {labels[n - 1]}
+            </span>
+          </div>
+          {n < 3 && <div className={`flex-1 h-1 rounded-full mb-4 transition-all duration-500 ${n < current ? 'bg-indigo-500' : 'bg-slate-200'}`} />}
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
+
+function TimerBadge({ elapsed }) {
+  const color = elapsed < 10 ? 'text-emerald-600 bg-emerald-50' : elapsed < 20 ? 'text-yellow-600 bg-yellow-50' : 'text-red-500 bg-red-50';
+  return (
+    <span className={`text-xs font-mono px-2 py-1 rounded-full ${color}`}>{elapsed}s</span>
+  );
+}
+
+function useTimer() {
+  const [elapsed, setElapsed] = useState(0);
+  const startRef = useRef(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - startRef.current) / 1000)), 500);
+    return () => clearInterval(id);
+  }, []);
+  return elapsed;
+}
+
+// ─────────────────────────────────────────────
+// HOME SCREEN
+// ─────────────────────────────────────────────
+function HomeScreen({ onStart, history, todayDone, todayScore }) {
+  const streak = calcStreak(history);
+  const todayScenario = GAME_DATA[getTodayIndex()];
+
+  const last7 = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (6 - i));
+    d.setHours(0, 0, 0, 0);
+    const key = d.toISOString().split('T')[0];
+    const entry = history.find(h => h.date === key);
+    const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+    return { key, score: entry ? entry.score : null, label: dayNames[d.getDay()], isToday: i === 6 };
+  });
+
+  const avg = history.length ? Math.round(history.slice(0, 7).reduce((s, h) => s + h.score, 0) / Math.min(history.length, 7)) : null;
+
+  return (
+    <div className="fade-in max-w-sm mx-auto px-4 pt-8 pb-10 space-y-4">
+      {/* Header */}
+      <div className="text-center">
+        <div className="text-5xl mb-2">📖</div>
+        <h1 className="text-xl font-black text-slate-800 tracking-tight leading-tight">OHAライザップ</h1>
+        <p className="text-slate-500 text-sm mt-0.5">〜ビジネス読解力 デイリートレーニング〜</p>
+      </div>
+
+      {/* Streak + avg */}
+      <div className="grid grid-cols-2 gap-3">
+        <div className="bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl p-4 text-white text-center shadow-md">
+          <div className="text-3xl font-black">{streak}</div>
+          <div className="text-xs opacity-80 mt-0.5">🔥 連続達成日数</div>
+        </div>
+        <div className="bg-white rounded-2xl p-4 text-center shadow-sm border border-slate-100">
+          <div className="text-3xl font-black text-indigo-600">{avg !== null ? avg : '—'}</div>
+          <div className="text-xs text-slate-400 mt-0.5">📊 直近7日平均</div>
+        </div>
+      </div>
+
+      {/* Today's challenge */}
+      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+        <div className="flex items-center justify-between mb-3">
+          <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full">TODAY</span>
+          {todayDone && <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full">✓ 完了</span>}
+        </div>
+        <h2 className="font-bold text-slate-800 text-base mb-1">{todayScenario.title}</h2>
+        <p className="text-xs text-slate-400 mb-3">{todayScenario.scenario}</p>
+        <div className="flex flex-wrap gap-1.5 mb-4">
+          {['📝 欠落の復元', '🔍 指示語の特定', '⚖️ 事実 vs 解釈'].map(t => (
+            <span key={t} className="text-xs text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">{t}</span>
+          ))}
+        </div>
+        {todayDone ? (
+          <div className="text-center">
+            <div className="text-4xl font-black text-indigo-600">{todayScore}<span className="text-lg text-slate-400">点</span></div>
+            <p className="text-xs text-slate-400 mb-3">今日のスコア</p>
+            <button onClick={onStart} className="text-sm text-indigo-500 underline underline-offset-2">もう一度練習する</button>
+          </div>
+        ) : (
+          <button
+            onClick={onStart}
+            className="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold py-3 rounded-xl transition-all shadow-sm text-sm"
+          >
+            今日のチャレンジを始める →
+          </button>
+        )}
+      </div>
+
+      {/* 7-day chart */}
+      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+        <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-4">過去7日間のスコア推移</h3>
+        <div className="flex items-end justify-between gap-1.5 h-24">
+          {last7.map(day => {
+            const pct = day.score !== null ? day.score : 0;
+            const barColor = day.score === null ? 'bg-slate-100' :
+              day.score >= 80 ? 'bg-indigo-500' :
+              day.score >= 60 ? 'bg-amber-400' : 'bg-red-400';
+            return (
+              <div key={day.key} className="flex-1 flex flex-col items-center gap-1 group">
+                <span className="text-xs font-mono text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                  {day.score !== null ? day.score : ''}
+                </span>
+                <div className="w-full flex items-end justify-center h-16 relative">
+                  {day.score !== null && (
+                    <div
+                      className={`w-full rounded-t-lg transition-all duration-700 ${barColor} ${day.isToday ? 'ring-2 ring-indigo-300 ring-offset-1' : ''}`}
+                      style={{ height: `${Math.max(4, pct)}%` }}
+                    />
+                  )}
+                  {day.score === null && <div className="w-full h-1 rounded bg-slate-100" />}
+                </div>
+                <span className={`text-xs ${day.isToday ? 'font-bold text-indigo-600' : 'text-slate-400'}`}>
+                  {day.label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex gap-3 mt-3">
+          {[['bg-indigo-500', '80+'], ['bg-amber-400', '60–79'], ['bg-red-400', '〜59']].map(([c, l]) => (
+            <span key={l} className="flex items-center gap-1 text-xs text-slate-400">
+              <span className={`w-2.5 h-2.5 rounded-sm ${c}`} />{l}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────
+// STEP 1 – Subject Restoration
+// ─────────────────────────────────────────────
+function Step1Screen({ data, onComplete }) {
+  const [selected, setSelected] = useState(null);
+  const [submitted, setSubmitted] = useState(false);
+  const elapsed = useTimer();
+
+  const handleSubmit = () => {
+    if (!selected || submitted) return;
+    setSubmitted(true);
+    const correct = selected === data.correct;
+    const score = correct ? 30 + calcSpeedBonus(elapsed, 10) : 0;
+    setTimeout(() => onComplete({ correct, score, elapsed }), 2200);
+  };
+
+  return (
+    <div className="fade-in max-w-sm mx-auto px-4 py-6">
+      <StepProgress current={1} />
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full">Step 1 · 欠落の復元</span>
+        <TimerBadge elapsed={elapsed} />
+      </div>
+
+      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
+        <p className="text-xs text-slate-500 bg-slate-50 rounded-xl p-3 mb-4 leading-relaxed">💼 {data.context}</p>
+        <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-4 mb-4">
+          <p className="text-slate-700 text-sm leading-relaxed">{data.email}</p>
+        </div>
+        <p className="text-sm font-semibold text-slate-800 leading-relaxed">{data.question}</p>
+      </div>
+
+      <div className="space-y-2.5 mb-4">
+        {data.options.map(opt => {
+          let cls = 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/50 cursor-pointer';
+          if (submitted) {
+            if (opt.id === data.correct) cls = 'bg-emerald-50 border-emerald-400 text-emerald-800 pulse-correct';
+            else if (opt.id === selected) cls = 'bg-red-50 border-red-400 text-red-700';
+            else cls = 'bg-white border-slate-100 text-slate-300 cursor-default';
+          } else if (selected === opt.id) {
+            cls = 'bg-indigo-50 border-indigo-500 text-indigo-800 ring-2 ring-indigo-100';
+          }
+          return (
+            <button key={opt.id} onClick={() => !submitted && setSelected(opt.id)}
+              className={`w-full text-left p-4 rounded-xl border-2 transition-all text-sm leading-relaxed ${cls}`}>
+              <span className="text-xs font-black mr-2 opacity-60">{opt.id.toUpperCase()}.</span>{opt.text}
+            </button>
+          );
+        })}
+      </div>
+
+      {submitted ? (
+        <div className={`p-4 rounded-xl text-sm border ${selected === data.correct ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'}`}>
+          <div className={`font-bold mb-2 flex items-center gap-2 ${selected === data.correct ? 'text-emerald-700' : 'text-red-700'}`}>
+            {selected === data.correct ? '✓ 正解！' : '✗ 不正解'}
+            {selected === data.correct && calcSpeedBonus(elapsed, 10) > 0 && (
+              <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">
+                ⚡ スピードボーナス +{calcSpeedBonus(elapsed, 10)}pts
+              </span>
+            )}
+          </div>
+          <p className="text-slate-600 leading-relaxed">{data.explanation}</p>
+        </div>
+      ) : (
+        <button onClick={handleSubmit} disabled={!selected}
+          className={`w-full py-3.5 rounded-xl font-bold text-sm transition-all ${
+            selected ? 'bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white shadow-sm' : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+          }`}>
+          回答する
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────
+// STEP 2 – Reference Trace
+// ─────────────────────────────────────────────
+function Step2Screen({ data, onComplete }) {
+  const [selected, setSelected] = useState(null);
+  const [submitted, setSubmitted] = useState(false);
+  const elapsed = useTimer();
+
+  const handleSubmit = () => {
+    if (selected === null || submitted) return;
+    setSubmitted(true);
+    const correct = selected === data.correctId;
+    const score = correct ? 25 + calcSpeedBonus(elapsed, 10) : 0;
+    setTimeout(() => onComplete({ correct, score, elapsed }), 2200);
+  };
+
+  return (
+    <div className="fade-in max-w-sm mx-auto px-4 py-6">
+      <StepProgress current={2} />
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-xs font-bold text-purple-600 bg-purple-50 px-2.5 py-1 rounded-full">Step 2 · 指示語の特定</span>
+        <TimerBadge elapsed={elapsed} />
+      </div>
+
+      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
+        <p className="text-xs text-slate-500 bg-slate-50 rounded-xl p-3 mb-4 leading-relaxed">🔍 {data.context}</p>
+
+        <div className="bg-purple-50 border border-purple-100 rounded-xl p-4 mb-4 leading-loose text-sm">
+          {data.segments.map((seg, i) => {
+            if (!seg.clickable) {
+              // Highlight the target pronoun
+              if (seg.text.includes(data.targetWord)) {
+                const parts = seg.text.split(data.targetWord);
+                return (
+                  <span key={i} className="text-slate-700">
+                    {parts[0]}
+                    <span className="font-black text-purple-700 bg-purple-200 px-1 py-0.5 rounded mx-0.5">{data.targetWord}</span>
+                    {parts.slice(1).join(data.targetWord)}
+                  </span>
+                );
+              }
+              return <span key={i} className="text-slate-700">{seg.text}</span>;
+            }
+
+            let cls = 'border border-slate-300 text-slate-700 hover:border-purple-400 hover:bg-purple-100 cursor-pointer';
+            if (submitted) {
+              if (seg.id === data.correctId) cls = 'border-2 border-emerald-400 bg-emerald-100 text-emerald-800 font-bold pulse-correct';
+              else if (seg.id === selected) cls = 'border-2 border-red-400 bg-red-100 text-red-700';
+              else cls = 'border border-slate-200 text-slate-300 cursor-default';
+            } else if (selected === seg.id) {
+              cls = 'border-2 border-purple-500 bg-purple-100 text-purple-800 font-bold';
+            }
+
+            return (
+              <button key={i} onClick={() => !submitted && setSelected(seg.id)}
+                className={`inline-block mx-0.5 px-2 py-0.5 rounded-lg text-sm transition-all ${cls}`}>
+                {seg.text}
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-sm font-semibold text-slate-800">{data.question}</p>
+        <p className="text-xs text-slate-400 mt-1">↑ 正しいと思う語句をクリックしてください</p>
+      </div>
+
+      {submitted ? (
+        <div className={`p-4 rounded-xl text-sm border mb-2 ${selected === data.correctId ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'}`}>
+          <div className={`font-bold mb-2 ${selected === data.correctId ? 'text-emerald-700' : 'text-red-700'}`}>
+            {selected === data.correctId ? '✓ 正解！' : '✗ 不正解'}
+          </div>
+          <p className="text-slate-600 leading-relaxed">{data.explanation}</p>
+        </div>
+      ) : (
+        <button onClick={handleSubmit} disabled={selected === null}
+          className={`w-full py-3.5 rounded-xl font-bold text-sm transition-all ${
+            selected !== null ? 'bg-purple-600 hover:bg-purple-700 active:scale-95 text-white shadow-sm' : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+          }`}>
+          回答する
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────
+// STEP 3 – Fact or Opinion
+// ─────────────────────────────────────────────
+function Step3Screen({ data, onComplete }) {
+  const [selected, setSelected] = useState(new Set());
+  const [submitted, setSubmitted] = useState(false);
+  const elapsed = useTimer();
+
+  const toggle = id => {
+    if (submitted) return;
+    setSelected(prev => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const handleSubmit = () => {
+    if (submitted) return;
+    setSubmitted(true);
+    const correctCount = data.sentences.filter(s => s.isFact === selected.has(s.id)).length;
+    const score = Math.round(25 * correctCount / data.sentences.length);
+    setTimeout(() => onComplete({ correct: correctCount === data.sentences.length, score, elapsed, correctCount, total: data.sentences.length }), 2500);
+  };
+
+  return (
+    <div className="fade-in max-w-sm mx-auto px-4 py-6">
+      <StepProgress current={3} />
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-xs font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-full">Step 3 · 事実 vs 解釈</span>
+        <TimerBadge elapsed={elapsed} />
+      </div>
+
+      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
+        <p className="text-xs text-slate-500 bg-slate-50 rounded-xl p-3 mb-4 leading-relaxed">⚖️ {data.context}</p>
+        <div className="space-y-2.5">
+          {data.sentences.map(sentence => {
+            const isSelected = selected.has(sentence.id);
+            const userCorrect = submitted ? sentence.isFact === isSelected : null;
+
+            let cls = isSelected
+              ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-100'
+              : 'bg-white border-slate-200 hover:border-amber-300';
+            let badge = null;
+
+            if (submitted) {
+              cls = sentence.isFact
+                ? 'bg-emerald-50 border-emerald-300'
+                : 'bg-orange-50 border-orange-300';
+              if (!userCorrect) cls += ' ring-2 ring-red-400';
+              badge = sentence.isFact
+                ? <span className="text-xs bg-emerald-200 text-emerald-800 px-2 py-0.5 rounded-full font-semibold">事実</span>
+                : <span className="text-xs bg-orange-200 text-orange-800 px-2 py-0.5 rounded-full font-semibold">解釈</span>;
+            }
+
+            return (
+              <button key={sentence.id} onClick={() => toggle(sentence.id)}
+                className={`w-full text-left p-3.5 rounded-xl border-2 transition-all text-sm ${cls}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-slate-700 leading-relaxed flex-1">{sentence.text}</span>
+                  <div className="flex-shrink-0 flex items-center gap-1.5">
+                    {badge}
+                    {!submitted && (
+                      <div className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all flex-shrink-0 ${
+                        isSelected ? 'bg-amber-400 border-amber-400' : 'border-slate-300'
+                      }`}>
+                        {isSelected && <span className="text-white text-xs font-bold">✓</span>}
+                      </div>
+                    )}
+                    {submitted && (
+                      <span className={`text-base font-bold ${userCorrect ? 'text-emerald-500' : 'text-red-500'}`}>
+                        {userCorrect ? '✓' : '✗'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {submitted ? (
+        <div className="p-4 rounded-xl text-sm bg-blue-50 border border-blue-200">
+          <p className="font-bold text-blue-700 mb-2">💡 解説</p>
+          <p className="text-slate-600 leading-relaxed">{data.explanation}</p>
+        </div>
+      ) : (
+        <button onClick={handleSubmit}
+          className="w-full py-3.5 rounded-xl font-bold text-sm bg-amber-500 hover:bg-amber-600 active:scale-95 text-white shadow-sm transition-all">
+          採点する（{selected.size}件選択中）
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────
+// RESULT SCREEN
+// ─────────────────────────────────────────────
+function ResultScreen({ stepResults, onHome, onRetry }) {
+  const raw = stepResults.reduce((s, r) => s + r.score, 0);
+  const total = Math.min(100, raw);
+
+  const [display, setDisplay] = useState(0);
+  useEffect(() => {
+    let n = 0;
+    const id = setInterval(() => {
+      n = Math.min(n + Math.ceil(total / 25), total);
+      setDisplay(n);
+      if (n >= total) clearInterval(id);
+    }, 40);
+    return () => clearInterval(id);
+  }, [total]);
+
+  const grade =
+    total >= 90 ? { label: 'S', color: 'text-yellow-500', bg: 'bg-yellow-50', msg: '完璧な読解力！' } :
+    total >= 75 ? { label: 'A', color: 'text-indigo-500', bg: 'bg-indigo-50', msg: '素晴らしい！' } :
+    total >= 55 ? { label: 'B', color: 'text-blue-400',   bg: 'bg-blue-50',   msg: 'もう一息！' } :
+                  { label: 'C', color: 'text-slate-400',  bg: 'bg-slate-50',  msg: '練習を続けよう' };
+
+  const feedbacks = [];
+  if (stepResults[0] && !stepResults[0].correct)
+    feedbacks.push({ icon: '📝', text: '主語が省略された文では「誰への指示か」を意識しよう。送信者か受信者かを確認する習慣を。' });
+  if (stepResults[1] && !stepResults[1].correct)
+    feedbacks.push({ icon: '🔍', text: '指示語（これ・それ）は直前の重要名詞を参照する。因果関係の前後を意識的に追おう。' });
+  if (stepResults[2] && stepResults[2].correctCount < stepResults[2].total)
+    feedbacks.push({ icon: '⚖️', text: '「〜と思われる」「〜だろう」は解釈のサイン。数値・記録のみが客観的事実と覚えよう。' });
+  if (feedbacks.length === 0)
+    feedbacks.push({ icon: '🎉', text: '全問正解！ビジネス文書の正確な読み取りスキルが高水準です。この調子を維持しよう。' });
+
+  const steps = [
+    { label: '欠落の復元',  icon: '📝', result: stepResults[0] },
+    { label: '指示語の特定', icon: '🔍', result: stepResults[1] },
+    { label: '事実 vs 解釈', icon: '⚖️', result: stepResults[2] },
+  ];
+
+  return (
+    <div className="fade-in max-w-sm mx-auto px-4 py-8 space-y-4">
+      {/* Score */}
+      <div className={`${grade.bg} rounded-3xl p-6 text-center scale-in`}>
+        <div className={`text-6xl font-black ${grade.color} leading-none`}>{grade.label}</div>
+        <div className="text-5xl font-black text-slate-800 mt-1">
+          {display}<span className="text-xl text-slate-400 ml-1">点</span>
+        </div>
+        <div className="text-slate-500 mt-2 text-sm">{grade.msg}</div>
+      </div>
+
+      {/* Step breakdown */}
+      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+        <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-widest mb-3">ステップ別結果</h3>
+        {steps.map((s, i) => (
+          <div key={i} className="flex items-center justify-between py-2.5 border-b border-slate-50 last:border-0">
+            <div className="flex items-center gap-2 text-sm">
+              <span>{s.icon}</span>
+              <span className="text-slate-600">{s.label}</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              {s.result && (
+                <>
+                  {i === 2 && s.result.total ? (
+                    <span className="text-slate-400 text-xs">{s.result.correctCount}/{s.result.total}問</span>
+                  ) : (
+                    <span className={s.result.correct ? 'text-emerald-500 text-xs font-semibold' : 'text-red-400 text-xs'}>
+                      {s.result.correct ? '正解' : '不正解'}
+                    </span>
+                  )}
+                  <span className="font-bold text-slate-700 w-12 text-right">+{s.result.score}pts</span>
+                </>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Feedback */}
+      <div className="bg-slate-800 rounded-2xl p-5">
+        <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-widest mb-3">今回の読解ミス傾向</h3>
+        <div className="space-y-3">
+          {feedbacks.map((f, i) => (
+            <div key={i} className="flex gap-2.5 text-sm text-slate-300 leading-relaxed">
+              <span className="text-base flex-shrink-0">{f.icon}</span>
+              <span>{f.text}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="flex gap-3">
+        <button onClick={onHome}
+          className="flex-1 py-3.5 border-2 border-slate-200 rounded-xl text-slate-600 font-semibold hover:bg-slate-50 active:scale-95 transition-all text-sm">
+          ホームへ
+        </button>
+        <button onClick={onRetry}
+          className="flex-1 py-3.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 rounded-xl text-white font-semibold transition-all shadow-sm text-sm">
+          もう一度
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────
+// APP
+// ─────────────────────────────────────────────
+function App() {
+  const [screen, setScreen] = useState('home');
+  const [stepResults, setStepResults] = useState([]);
+  const [history, setHistory] = useState(loadHistory);
+
+  const todayKey   = getTodayKey();
+  const todayEntry = history.find(h => h.date === todayKey);
+  const scenario   = GAME_DATA[getTodayIndex()];
+
+  const start = () => { setStepResults([]); setScreen('step1'); };
+
+  const complete = useCallback((result, next) => {
+    setStepResults(prev => {
+      const updated = [...prev, result];
+      if (next === 'result') {
+        const total = Math.min(100, updated.reduce((s, r) => s + r.score, 0));
+        saveHistory(total, updated);
+        setHistory(loadHistory());
+      }
+      return updated;
+    });
+    setScreen(next);
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-indigo-50/40 pb-10">
+      {/* Minimal nav */}
+      <header className="sticky top-0 z-10 bg-white/80 backdrop-blur border-b border-slate-100">
+        <div className="max-w-sm mx-auto px-4 py-3 flex items-center justify-between">
+          <button onClick={() => setScreen('home')} className="font-black text-slate-700 text-sm tracking-tight">
+            📖 OHAライザップ
+          </button>
+          {screen !== 'home' && (
+            <button onClick={() => setScreen('home')} className="text-xs text-slate-400 hover:text-slate-600">
+              ← ホーム
+            </button>
+          )}
+        </div>
+      </header>
+
+      {screen === 'home'   && <HomeScreen onStart={start} history={history} todayDone={!!todayEntry} todayScore={todayEntry?.score} />}
+      {screen === 'step1'  && <Step1Screen data={scenario.step1} onComplete={r => complete(r, 'step2')} />}
+      {screen === 'step2'  && <Step2Screen data={scenario.step2} onComplete={r => complete(r, 'step3')} />}
+      {screen === 'step3'  && <Step3Screen data={scenario.step3} onComplete={r => complete(r, 'result')} />}
+      {screen === 'result' && <ResultScreen stepResults={stepResults} onHome={() => setScreen('home')} onRetry={start} />}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
